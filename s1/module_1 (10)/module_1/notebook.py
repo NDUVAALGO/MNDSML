@@ -24,7 +24,7 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    # Understanding the Yield — Part A
+    # Maji Ndogo Energy Shortfall — Regression Predict
     """)
     return
 
@@ -32,7 +32,7 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    Data validation is complete; now it's time to predict. To help farmers plan ahead, the Ministry needs models that forecast crop yield. In this project, you build the foundation of supervised machine learning using scikit-learn to fit simple linear regressions. You will calculate Pearson correlation coefficients, isolate rainfall drivers using Least Squares, implement an 80/20 train-test split, and run residual diagnostics to validate model assumptions. It is the exact predictive baseline that the rest of the regression work builds on.
+    The diagnostic groundwork is complete; now it’s time to deploy. Having isolated the overlapping weather signals that bloated your baseline, the Maji Ndogo Department of Energy needs a regularized model ready for production. In this project, you build a complete end-to-end regression pipeline using scikit-learn. You will prune noisy variables using correlation thresholding, neutralize scaling bias via `StandardScaler`, and implement Ridge and LASSO regularization to penalize unstable coefficients. Finally, you will serialize your architecture using `pickle` to deliver a persistent, automated forecasting tool. It is the exact optimization workflow that transitions a machine learning project from an exploratory notebook into a deployed enterprise solution.
     """)
     return
 
@@ -56,21 +56,30 @@ def _(mo):
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The Ministry of Agriculture's audit concluded with a clear message: the field data is sound, the weather stations are calibrated, and the pipeline is production-ready. Now comes the harder question.
+    Three modules ago you proved that linear relationships exist between Maji Ndogo's weather patterns and its energy shortfall. Two modules ago you demonstrated that naively adding more predictors — five provincial temperatures — barely improved the model, because multicollinearity was eating the signal. This module, you fix that.
 
-    Sanaa drops a printout on your desk — a summary of the Maji Ndogo farm survey. "We can validate the data all we like," she says. "But what the farmers actually need is a prediction. If I can tell a maize farmer in Kilimani that his expected yield next season is 4.2 tonnes per hectare, he can plan accordingly. If I can tell the ministry which environmental factors drive yield the most, they can direct investment."
+    The Maji Ndogo Department of Energy has given a clear mandate: build a model they can deploy. That means one that is accurate enough to plan infrastructure investments, robust enough to run on data it has never seen, and persistent enough to run again next month without retraining.
 
-    She taps the printout. "We have weather readings, soil measurements, plot sizes, and three seasons of yield records. Build me a model."
+    You are completing the full production pipeline:
 
-    This is where data science becomes machine learning. You are not just describing what happened — you are learning from it to predict what will happen next. In Part A, you will work with a single predictor at a time: the simplest possible model, but the essential foundation. By the end of this notebook you will have:
+    | Step | Technique | Purpose |
+    |---|---|---|
+    | Feature pruning | Correlation thresholding | Eliminate low-signal, high-noise predictors |
+    | Preprocessing | StandardScaler | Put features on equal footing before penalization |
+    | Regularization | Ridge (L2) | Shrink unstable multicollinear coefficients |
+    | Regularization | LASSO (L1) | Zero out the least useful features entirely |
+    | Persistence | pickle | Save the trained model for deployment |
+    | Submission | predict on test set | Deliver predictions to the Department |
 
-    - Visualized and quantified linear relationships between individual farm features and crop yield.
-    - Fit your first regression model using the Least Squares method in scikit-learn.
-    - Evaluated model performance using R-squared, MAE, MSE, and RMSE.
-    - Used a train-test split to confirm that performance generalizes to unseen fields.
-    - Diagnosed model assumptions through residual analysis.
+    The dataset comes from five Maji Ndogo provinces — Sokoto, Kilimani, Hawassa, Amanzi, and Akatsi — recording temperature, humidity, wind speed, pressure, and other weather variables every 3 hours. Your target is `energy_shortfall_3h`: the gap between fossil-fuel and renewable energy generation during each 3-hour window on the national grid.
 
-    > **AI assist:** This module introduces the full supervised learning workflow for the first time. Use an AI assistant as a thinking partner. Good prompts to try: *"Explain the intuition behind R-squared in plain language — what does 0.03 actually mean?"* *"What is the difference between MAE and RMSE and when would you prefer one over the other?"*
+    Your RMSE submission will appear on the leaderboard. Every unit of improvement represents a real reduction in the Department's forecasting error. Build it well.
+
+    > **AI assist:** Use AI actively this module. Good prompts: *"Explain the difference between Ridge and LASSO regularization in terms of what happens to small coefficients."* *"What is data leakage, and why must I never refit a StandardScaler on test data?"*
+
+    ### Evaluation Metric
+
+    **Root Mean Square Error (RMSE)** — lower is better. Every reduction in RMSE represents a real improvement in the Department's ability to plan energy infrastructure across Maji Ndogo's five provinces.
     """)
     return
 
@@ -79,103 +88,71 @@ def _(mo):
 def _(mo):
     mo.md(r"""
     ---
-    ## Data Setup
+    ## Data Preparation
 
-    ### Data Dictionary
+    Two columns require preprocessing before any modeling:
+    - `Hawassa_wind_deg`: Wind direction encoded as string levels (`level_1` through `level_10`) — extract the numeric value.
+    - `Kilimani_pressure`: Atmospheric pressure encoded as strings (`kp1` through `kp25`) — extract the numeric value.
+    - `Hawassa_pressure`: Contains missing values (sensor outages at the Hawassa weather station) — impute with the column median (we cannot drop test rows).
 
-    The dataset is loaded directly from the Maji Ndogo farm survey database — the same source used throughout the programme. Each row represents one field.
-
-    **Target variable**
-    - `Standard_yield`: The normalized crop yield score for each field, ranging from 0 to 1. This is what we are predicting.
-
-    **Environmental features**
-    - `Rainfall`: Annual rainfall in mm (Float).
-    - `Ave_temps`: Average temperature in degrees Celsius (Float).
-    - `Elevation`: Field elevation above sea level in meters (Float).
-    - `Slope`: Slope of the land in degrees (Float).
-
-    **Soil features**
-    - `Soil_fertility`: Normalized fertility index, 0–1 (Float).
-    - `pH`: Soil pH level (Float).
-    - `Pollution_level`: Normalized pollution index, 0–1 (Float).
-
-    **Farm features**
-    - `Plot_size`: Field area in hectares (Float).
-    - `Crop_type`: Type of crop grown (String — categorical).
-    - `Location`: Province where the field is located (String — categorical).
-    - `Annual_yield`: Raw annual yield in tonnes (Float).
-
-    **Setup:** Run the cell below to load the data before attempting any challenge.
-
-    **The database is bundled with this notebook** as `Maji_Ndogo_farm_survey_small.db` — the setup cell below reads it directly, offline. You do not need to download anything.
+    The `prepare_data` helper below handles all three. Run this cell before attempting any challenge.
     """)
     return
 
 
 @app.cell
 def _():
-    import sqlite3
     import pandas as pd
     import numpy as np
     import matplotlib
     matplotlib.use('Agg')  # headless rendering for test environments
     import matplotlib.pyplot as plt
-    from scipy.stats import pearsonr
-    from sklearn.linear_model import LinearRegression
-    from sklearn.metrics import r2_score, mean_absolute_error, mean_squared_error
+    from sklearn.linear_model import LinearRegression, Ridge, Lasso
+    from sklearn.metrics import r2_score, mean_squared_error
     from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import StandardScaler
+    import pickle
+    import warnings
+    warnings.filterwarnings('ignore')
 
-    # Load the Maji Ndogo farm survey from the SQLite database
-    conn = sqlite3.connect('Maji_Ndogo_farm_survey_small.db')
-    sql_query = """
-    SELECT *
-    FROM geographic_features
-    LEFT JOIN weather_features USING (Field_ID)
-    LEFT JOIN soil_and_crop_features USING (Field_ID)
-    LEFT JOIN farm_management_features USING (Field_ID)
-    """
-    df = pd.read_sql_query(sql_query, conn)
-    conn.close()
+    train_path = 'df_train.csv'  # Replace with your file path
+    test_path  = 'df_test.csv'   # Replace with your file path
 
-    # Standard cleaning pipeline from earlier in the programme
-    df.rename(columns={'Annual_yield': 'Crop_type_Temp', 'Crop_type': 'Annual_yield'}, inplace=True)
-    df.rename(columns={'Crop_type_Temp': 'Crop_type'}, inplace=True)
-    df['Elevation'] = df['Elevation'].abs()
-    corrections = {'cassaval': 'cassava', 'wheatn': 'wheat', 'teaa': 'tea'}
-    df['Crop_type'] = df['Crop_type'].apply(lambda c: corrections.get(c.strip(), c.strip()))
-    df = df.dropna()
+    df_train_raw = pd.read_csv(train_path, index_col=0)
+    df_test_raw  = pd.read_csv(test_path,  index_col=0)
 
-    print(f'Shape: {df.shape}')
-    print(df[['Rainfall', 'Ave_temps', 'Standard_yield']].head())
-    return (df,)
+    def prepare_data(df):
+        """Encode categorical columns and impute missing values with column medians."""
+        df = df.copy()
+        df = df.drop(columns=['time'], errors='ignore')
+        df['Hawassa_wind_deg']  = df['Hawassa_wind_deg'].str.extract(r'(\d+)').astype(float)
+        df['Kilimani_pressure'] = df['Kilimani_pressure'].str.extract(r'(\d+)').astype(float)
+        df = df.fillna(df.median(numeric_only=True))
+        return df
+
+    df_train = prepare_data(df_train_raw)
+    df_test  = prepare_data(df_test_raw)
+
+    print('Train shape:', df_train.shape)
+    print('Test shape: ', df_test.shape)
+    return df_test_raw, df_train, np
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
     ---
-    ## Challenge 1: Visualizing the Relationship
+    ## Challenge 1: Variable Selection Using Correlation
 
-    Every predictive model starts with a question: *Is there even a relationship to model?*
+    In Module 2 we found that five provincial temperature columns inflate VIF into the thousands because they measure the same underlying national weather pattern. Rather than feeding all 56 features into a regularized model blindly, we'll prune first: keep only the features that have a meaningful linear relationship with the target.
 
-    Before fitting any line, we need to look at the data. We have many features, but let's begin with `Ave_temps` — average temperature across the field's growing season. Temperature directly affects crop growth rates, photosynthesis efficiency, and evapotranspiration. It's a logical first candidate.
+    Features with low correlation to `energy_shortfall_3h` add noise without improving predictions — and they slow down every model evaluation unnecessarily.
 
     ### Task
-     Create a function named `temp_yield_correlation` that:
-    - Takes a DataFrame and the names of the temperature column and the yield column as parameters.
-    - Generates a scatter plot visualizing the relationship between the two variables, with axis labels and a title.
-    - Calculates the Pearson correlation coefficient between them.
-    - Returns the Pearson correlation coefficient as a float.
-
-    **Note:**
-    - Use `matplotlib` for plotting.
-    - Use `scipy.stats.pearsonr` or `numpy.corrcoef` for the correlation coefficient.
-    - Ensure your function returns the Pearson correlation coefficient as a float.
-
-    ### Expected Output
-    ```
-    Correlation: 0.006785950289020154
-    ```
+    Create a function named `select_features_by_correlation` that:
+    - Takes a DataFrame and a correlation threshold as input.
+    - Computes the absolute Pearson correlation of every numeric feature with `energy_shortfall_3h`.
+    - Prints the number of selected features.
     """)
     return
 
@@ -183,25 +160,25 @@ def _(mo):
 @app.cell
 def _():
     ### START FUNCTION
-    def temp_yield_correlation(df, temp_col, yield_col):
+    def select_features_by_correlation(df, threshold=0.15):
         # Insert your code here
         pass
     ### END FUNCTION
-    return (temp_yield_correlation,)
+    return (select_features_by_correlation,)
 
 
 @app.cell
-def _(df, temp_yield_correlation):
+def _(df_train, select_features_by_correlation):
     # Input:
-    correlation = temp_yield_correlation(df, 'Ave_temps', 'Standard_yield')
-    print(f'Correlation: {correlation}')
-    return
+    selected_features = select_features_by_correlation(df_train, threshold=0.15)
+    print(f'Selected features: {selected_features}')
+    return (selected_features,)
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The near-zero correlation confirms that average temperature alone has almost no linear relationship with normalized yield in Maji Ndogo. This makes agronomic sense — temperature variation across the survey area is modest compared to the large variation in rainfall and soil conditions. The feature is not useless, but it will not anchor a simple linear model on its own.
+    We've reduced from 56 raw features to 22. The selected features are dominated by temperature and pressure across all five provinces — the variables most associated with heating/cooling demand and grid stability. `Sokoto_wind_speed` and `Hawassa_wind_speed` also pass the threshold, reflecting wind energy's contribution to the shortfall. Humidity and cloud cover fall just short of the 0.15 threshold this round. Every feature we trim is one fewer parameter the model has to estimate — and one fewer source of overfitting.
     """)
     return
 
@@ -210,27 +187,22 @@ def _(mo):
 def _(mo):
     mo.md(r"""
     ---
-    ## Challenge 2: Rainfall as a Predictor
+    ## Challenge 2: Data Scaling and Ridge Regression
 
-    Let's shift focus to `Rainfall`. Annual rainfall is one of the most cited drivers of agricultural yield — too little and crops wither, too much and roots drown. If any single feature should predict yield, rainfall is the best candidate in this dataset.
+    The 22 selected features live on very different scales: temperatures in Kelvin (~285–305), wind speed in m/s (0–10), pressure in hPa (~995–1030). When regularization penalizes large coefficients, features on bigger scales get penalized more heavily — not because they matter less, but simply because their units are larger. **StandardScaler** removes this bias by transforming each feature to zero mean and unit variance.
+
+    **Ridge regression** (L2 regularization) then applies a penalty proportional to the *square* of each coefficient, shrinking large and unstable coefficients toward zero without eliminating any feature entirely. This directly addresses the multicollinearity we measured in Module 2.
+
+    **Critical rule:** The scaler must be **fit on training data only**, then applied (not refit) to the test data. Fitting on test data would leak future information into the model.
 
     ### Task
-     Create a function named `rainfall_yield_relationship` that:
-    - Takes a DataFrame and the names of the rainfall column and the yield column as parameters.
-    - Generates a scatter plot visualizing the relationship and overlays the fitted regression line.
-    - Fits a simple linear regression model using scikit-learn's `LinearRegression`.
-    - Returns the slope and intercept of the fitted model as a tuple `(slope, intercept)`.
-
-    **Note:**
-    - Use `matplotlib` for plotting.
-    - Use `sklearn.linear_model.LinearRegression` for modeling.
-    - Plot the regression line in red on top of the scatter plot.
-
-    ### Expected Output
-    ```
-    Slope: 8.77309700148857e-06
-    Intercept: 0.5238603528299144
-    ```
+    Create a function named `fit_ridge_model` that:
+    - Takes the training DataFrame, the list of selected features, and a regularization parameter `alpha` (default `1.0`).
+    - Splits the data 80-20 with `random_state=42`.
+    - Scales features using `StandardScaler` — fit on training, transform both.
+    - Fits a `Ridge` model on the scaled training set.
+    - Evaluates on the scaled test set.
+    - Returns `(r2, rmse, scaler, model)` — the scaler and model are returned for use in Challenges 4 and 5.
     """)
     return
 
@@ -238,26 +210,26 @@ def _(mo):
 @app.cell
 def _():
     ### START FUNCTION
-    def rainfall_yield_relationship(df, rainfall_col, yield_col):
+    def fit_ridge_model(df, feature_cols, alpha=1.0):
         # Insert your code here
         pass
     ### END FUNCTION
-    return (rainfall_yield_relationship,)
+    return (fit_ridge_model,)
 
 
 @app.cell
-def _(df, rainfall_yield_relationship):
+def _(df_train, fit_ridge_model, selected_features):
     # Input:
-    slope_intercept = rainfall_yield_relationship(df, 'Rainfall', 'Standard_yield')
-    print('Slope:', slope_intercept[0])
-    print('Intercept:', slope_intercept[1])
+    _r2, _rmse, _scaler, _ridge_model = fit_ridge_model(df_train, selected_features)
+    print(f'Ridge R-squared: {_r2}')
+    print(f'Ridge RMSE: {_rmse}')
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The slope is positive but very small — higher rainfall is weakly associated with higher yield, consistent with agricultural intuition. The shallow slope and wide scatter tell us that rainfall explains very little of the variation in yield on its own. That is the honest baseline: the signal is real, but single-predictor linear regression is too simple a lens for this data.
+    Compare this RMSE (~4,581) to Module 2's temperature-only MLR (~4,804). Correlation-based selection and Ridge regularization together cut the error by roughly 220 units — a meaningful improvement. We're building a progressively better model with each technique we add. The Ridge model has lower RMSE because it penalizes the unstable coefficients that were inflating prediction variance.
     """)
     return
 
@@ -266,29 +238,24 @@ def _(mo):
 def _(mo):
     mo.md(r"""
     ---
-    ## Challenge 3: Evaluating Rainfall's Predictive Power
+    ## Challenge 3: LASSO Regression and Sparsity
 
-    A regression line can always be drawn through data. The question is whether that line is *useful*. Let's measure how well rainfall predicts yield using four performance metrics:
+    **LASSO regression** (L1 regularization) takes a fundamentally different approach. Rather than *shrinking* coefficients proportionally, LASSO applies a penalty proportional to the *absolute value* of each coefficient — which has the geometric effect of forcing small coefficients all the way to exactly zero. This produces **sparse models**: only the most important features survive.
 
-    - **R-squared (R²)**: The proportion of variance in yield explained by rainfall. Ranges from 0 (no explanatory power) to 1 (perfect).
-    - **MAE**: Mean Absolute Error — average magnitude of prediction errors, in the same units as yield.
-    - **MSE**: Mean Squared Error — penalizes large errors more heavily than MAE.
-    - **RMSE**: Root Mean Squared Error — the square root of MSE, in the same units as yield.
+    LASSO is therefore doing two things simultaneously: regularization *and* automatic feature selection. At high enough `alpha`, it will eliminate features we chose by correlation thresholding, revealing which of our 17 are truly doing the heavy lifting.
 
     ### Task
-     Create a function named `evaluate_rainfall_model` that:
-    - Takes a DataFrame as input.
-    - Trains a simple linear regression model using `Rainfall` as the predictor and `Standard_yield` as the target, on the **entire dataset**.
-    - Calculates R-squared, MAE, MSE, and RMSE.
-    - Returns a tuple `(r2, mae, mse, rmse)`.
+    Create a function named `fit_lasso_model` that:
+    - Takes the training DataFrame, the list of selected features, and a regularization parameter `alpha` (default `1.0`).
+    - Splits 80-20 with `random_state=42`, scales with `StandardScaler`.
+    - Fits a `Lasso` model on the scaled training set.
+    - Returns `(r2, rmse, n_nonzero)` where `n_nonzero` is the count of non-zero coefficients.
 
     ### Expected Output
     ```
-    Evaluation Metrics:
-    R-squared: 0.0015379401175150686
-    MAE: 0.08766959364573583
-    MSE: 0.012479116464950486
-    RMSE: 0.11170996582646728
+    LASSO R-squared: 0.12728536730988127
+    LASSO RMSE: 4957.636871918052
+    Non-zero coefficients: 18 out of 18
     ```
     """)
     return
@@ -297,25 +264,27 @@ def _(mo):
 @app.cell
 def _():
     ### START FUNCTION
-    def evaluate_rainfall_model(df):
+    def fit_lasso_model(df, feature_cols, alpha=1.0):
         # Insert your code here
         pass
     ### END FUNCTION
-    return (evaluate_rainfall_model,)
+    return (fit_lasso_model,)
 
 
 @app.cell
-def _(df, evaluate_rainfall_model):
+def _(df_train, fit_lasso_model, selected_features):
     # Input:
-    _evaluation_metrics = evaluate_rainfall_model(df)
-    print(f'Evaluation Metrics:\nR-squared: {_evaluation_metrics[0]}\nMAE: {_evaluation_metrics[1]}\nMSE: {_evaluation_metrics[2]}\nRMSE: {_evaluation_metrics[3]}')
+    r2_lasso, rmse_lasso, n_nonzero = fit_lasso_model(df_train, selected_features)
+    print(f'LASSO R-squared: {r2_lasso}')
+    print(f'LASSO RMSE: {rmse_lasso}')
+    print(f'Non-zero coefficients: {n_nonzero} out of {len(selected_features)}')
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    An R-squared of 0.00154 means rainfall explains less than 0.2% of the variance in normalized yield — a very weak model. The RMSE of about 0.11 on a 0-to-1 scale means our predictions can be off by 11 percentage points of normalized yield on average. This is our honest starting baseline. The signal is detectable, but a single predictor is nowhere near enough for production use. Module 2 brings in the full feature set.
+    At `alpha=1.0`, LASSO and Ridge perform almost identically — and LASSO retains all 17 features. This tells us the regularization penalty is still mild relative to the signal in the data. Increase `alpha` and LASSO will begin zeroing out coefficients one by one. In a production workflow, you would sweep `alpha` values with cross-validation and choose the setting that minimizes your target metric (RMSE here).
     """)
     return
 
@@ -324,30 +293,22 @@ def _(mo):
 def _(mo):
     mo.md(r"""
     ---
-    ## Challenge 4: The Train-Test Split
+    ## Challenge 4: Model Persistence with pickle
 
-    So far we have trained and evaluated our model on the same data. That is like a teacher grading students on the questions they practiced — it tells us how well the model memorized the training data, not how well it will predict yields for fields it has never seen.
+    We have a trained model that took seconds to fit — but in a production environment, models may take hours or days. More importantly, the Maji Ndogo Department of Energy's grid operators need to run this model at 3-hour intervals, 24 hours a day, without access to training data or a data scientist.
 
-    The **train-test split** fixes this. We hold out a random 20% of the data, train on the remaining 80%, and evaluate only on the held-out set. If performance is similar to the full-data evaluation, our model is generalizing — not just memorizing.
+    **Model persistence** solves this. Python's `pickle` module serializes any Python object — including trained scikit-learn models with all their fitted parameters — to a binary file on disk. Loading is instantaneous and produces an object that is byte-for-byte identical to the original.
 
     ### Task
-    Create a function named `train_test_split_evaluate` that:
-    - Takes in the DataFrame.
-    - Separates it into features (`X`) using `Rainfall` and target (`y`) using `Standard_yield`.
-    - Splits the data into training and testing sets using `test_size=0.2` and `random_state=42`.
-    - Trains a simple linear regression model on the training set.
-    - Evaluates the model on the test set, calculating R-squared, MAE, MSE, and RMSE.
-    - Returns `(r2, mae, mse, rmse), (predictions, y_test)`.
-
-    **Note:** The second tuple `(predictions, y_test)` will be used in Challenge 5.
+    Create a function named `save_and_reload_model` that:
+    - Takes a fitted model object and a file path as input.
+    - Saves the model to disk using `pickle.dump` (binary write mode: `'wb'`).
+    - Reloads it from disk using `pickle.load` (binary read mode: `'rb'`).
+    - Returns the reloaded model.
 
     ### Expected Output
     ```
-    Evaluation Metrics on Test Set:
-    R-squared: 4.80629092007856e-05
-    MAE: 0.08998991387920033
-    MSE: 0.01332478573926128
-    RMSE: 0.11543303573614132
+    Predictions match: True
     ```
     """)
     return
@@ -356,25 +317,33 @@ def _(mo):
 @app.cell
 def _():
     ### START FUNCTION
-    def train_test_split_evaluate(df):
+    def save_and_reload_model(model, filepath):
         # Insert your code here
         pass
     ### END FUNCTION
-    return (train_test_split_evaluate,)
+    return (save_and_reload_model,)
 
 
 @app.cell
-def _(df, train_test_split_evaluate):
+def _(df_train, fit_ridge_model, np, save_and_reload_model, selected_features):
     # Input:
-    _evaluation_metrics, (_predictions, _y_test) = train_test_split_evaluate(df)
-    print(f'Evaluation Metrics on Test Set:\nR-squared: {_evaluation_metrics[0]}\nMAE: {_evaluation_metrics[1]}\nMSE: {_evaluation_metrics[2]}\nRMSE: {_evaluation_metrics[3]}')
+    _r2, _rmse, _scaler, _ridge_model = fit_ridge_model(df_train, selected_features)
+    reloaded_model = save_and_reload_model(_ridge_model, 'maji_ndogo_ridge_model.pkl')
+    X_sample = df_train[selected_features].head(5)
+    # Verify the reloaded model produces identical predictions
+    X_scaled = _scaler.transform(X_sample)
+    original_preds = _ridge_model.predict(X_scaled)
+    reloaded_preds = reloaded_model.predict(X_scaled)
+    print('Original predictions:', original_preds)
+    print('Reloaded predictions:', reloaded_preds)
+    print('Predictions match:', np.allclose(original_preds, reloaded_preds))
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The test-set performance is very close to the full-dataset performance from Challenge 3 — a sign that our model is consistently weak rather than overfitting. When train and test performance are similar, the model is learning something genuine, even if what it has learned is of limited usefulness. This consistency also tells us that the 80% training sample is representative of the full population of fields.
+    The reloaded model produces bit-for-bit identical predictions. This is exactly what we need for deployment: a pickled model can be shipped to any system with Python and scikit-learn installed, and it will make predictions without access to the original training data or code. Note that we should also pickle the `scaler` separately — any system that loads the model also needs the same scaler to preprocess incoming data.
     """)
     return
 
@@ -383,30 +352,30 @@ def _(mo):
 def _(mo):
     mo.md(r"""
     ---
-    ## Challenge 5: Diagnosing Model Fit Through Residual Analysis
+    ## Challenge 5: Generating Predictions for Submission
 
-    Our metrics give us a high-level picture. Residual analysis gives us the X-ray. **Residuals** are the differences between actual yield values and our model's predictions:
+    The final step: applying our trained Ridge model to the unseen test set and producing the submission file for the Maji Ndogo Department of Energy's leaderboard.
 
-    ```
-    residual = actual_yield - predicted_yield
-    ```
-
-    A well-specified linear regression model should produce residuals that:
-    1. Are **roughly normally distributed** — a bell curve centered near zero.
-    2. Have a **mean close to zero** — meaning the model is not systematically over- or under-predicting.
-    3. Do not fan out or curve — no systematic pattern suggesting a non-linear relationship.
+    **Critical constraint:** The test set must be preprocessed using the **same scaler** that was fit on the training data — never refit it on the test data. Refitting would contaminate the model with information from the test set (data leakage), invalidating your evaluation.
 
     ### Task
-    Create a function named `analyze_model_residuals` that:
-    - Uses `predictions` and `y_test` from Challenge 4 to calculate residuals (`y_test - predictions`).
-    - Plots the residuals as a histogram with a vertical line at zero, axis labels, and a title.
-    - Calculates the mean and standard deviation of the residuals.
-    - Returns `(mean_residual, std_residual)`.
+    Create a function named `generate_submission` that:
+    - Takes the raw test DataFrame (`df_test_raw`), the list of selected features, the fitted scaler, and the fitted Ridge model.
+    - Prepares the test data: encode categorical columns, impute missing values with medians.
+    - Scales the test features using the **already fitted** scaler (`.transform()` only — no `.fit_transform()`).
+    - Generates predictions using the Ridge model.
+    - Returns a DataFrame with columns `time` and `energy_shortfall_3h`.
 
     ### Expected Output
     ```
-    Mean residual: 0.007188033196518129
-    Std of residuals: 0.11520901838843622
+    time  energy_shortfall_3h
+    0  2022-01-01 00:00:00          2085.070542
+    1  2022-01-01 03:00:00          4587.629794
+    2  2022-01-01 06:00:00          4963.214551
+    3  2022-01-01 09:00:00          5055.798913
+    4  2022-01-01 12:00:00          6843.955753
+    Submission shape: (2920, 2)
+    Saved to submission.csv
     ```
     """)
     return
@@ -415,27 +384,36 @@ def _(mo):
 @app.cell
 def _():
     ### START FUNCTION
-    def analyze_model_residuals(predictions, y_test):
+    def generate_submission(df_test_raw, feature_cols, scaler, model):
         # Insert your code here
         pass
     ### END FUNCTION
-    return (analyze_model_residuals,)
+    return (generate_submission,)
 
 
 @app.cell
-def _(analyze_model_residuals, df, train_test_split_evaluate):
-    # Re-run Challenge 4 to get predictions and y_test
-    _evaluation_metrics, (_predictions, _y_test) = train_test_split_evaluate(df)
-    mean_residual, std_residual = analyze_model_residuals(_predictions, _y_test)
-    print(f'Mean residual: {mean_residual}')
-    print(f'Std of residuals: {std_residual}')
+def _(
+    df_test_raw,
+    df_train,
+    fit_ridge_model,
+    generate_submission,
+    selected_features,
+):
+    # Input:
+    _r2, _rmse, _scaler, _ridge_model = fit_ridge_model(df_train, selected_features)
+    submission = generate_submission(df_test_raw, selected_features, _scaler, _ridge_model)
+    print(submission.head())
+    print(f'Submission shape: {submission.shape}')
+    submission.to_csv('submission.csv', index=False)
+    # Save to CSV for leaderboard submission
+    print('Saved to submission.csv')
     return
 
 
 @app.cell(hide_code=True)
 def _(mo):
     mo.md(r"""
-    The near-zero mean residual tells us the model has no systematic bias. The standard deviation is similar to the RMSE from Challenge 4 — as expected, since RMSE is the square root of mean squared residual. If the histogram is roughly bell-shaped and symmetric around zero, linear regression is a defensible framework for this data, even at this low R-squared. The scatter confirms that we need more predictors, but the *framework* is sound.
+    Your submission file contains one row per test observation with the predicted energy shortfall in megawatt-hours. The Department's graders will compare these predictions against the actual shortfall values using RMSE. Every unit of improvement on the leaderboard translates directly into a more accurate infrastructure planning tool for the Maji Ndogo Department of Energy.
     """)
     return
 
@@ -446,25 +424,13 @@ def _(mo):
     ---
     ## Wrapping up
 
-    You have built and evaluated your first machine learning model on the Maji Ndogo farm survey data. This is Part A of a three-part modeling arc:
+    Over three modules you built a complete regression pipeline — from a single predictor with modest explanatory power to a production-ready model deployed via pickle.
 
-    | Part | Scope | Status |
-    |---|---|---|
-    | **Part A (this notebook)** | Single-predictor simple linear regression | ✅ Complete |
-    | **Part B (Module 2)** | Multiple linear regression with feature selection | Upcoming |
-    | **Part C (Module 3)** | Regularization (Ridge & LASSO) and model persistence | Upcoming |
-
-    ### What you learned this module
-
-    - **Pearson correlation** measures the *strength* and *direction* of a linear relationship — not causation.
-    - **Simple linear regression** finds the line that minimizes the sum of squared residuals (Least Squares).
-    - **R-squared** tells you how much variance your model explains. An R-squared near zero means the single predictor is not enough — but a detectable signal means it is worth keeping.
-    - **The train-test split** simulates real-world generalization. Similar train and test performance means no overfitting.
-    - **Residual analysis** is the X-ray: if residuals are symmetric around zero with no pattern, the linear framework is appropriate.
-
-    Sanaa's next question: "Can we do better with more predictors?" In Module 2, we will bring in the full feature set and use Multiple Linear Regression to close the gap.
-
-    — Sanaa 🌾
+    | Module | Technique | RMSE | Key finding |
+    |---|---|---|---|
+    | **Module 1** (Maji Ndogo) | Simple Linear Regression | baseline | Residuals are normal; framework is sound |
+    | **Module 2** (Maji Ndogo Part B) | MLR — 5 provincial temps | ~4,804 | VIF in thousands; multicollinearity is severe |
+    | **Module 3** (Maji Ndogo Predict) | Correlation selection + Ridge | ~4,581 | ~4.6% RMSE reduction; model is production-ready |
     """)
     return
 
@@ -488,7 +454,7 @@ def _(mo):
 def cell_readiness():
     import inspect as _inspect
     import ast as _ast
-    _spec = {'analyze_model_residuals': {'expected_params': ['predictions', 'y_test']}, 'evaluate_rainfall_model': {'expected_params': ['df']}, 'rainfall_yield_relationship': {'expected_params': ['df', 'rainfall_col', 'yield_col']}, 'temp_yield_correlation': {'expected_params': ['df', 'temp_col', 'yield_col']}, 'train_test_split_evaluate': {'expected_params': ['df']}}
+    _spec = {'fit_lasso_model': {'expected_params': ['df', 'feature_cols', 'alpha']}, 'fit_ridge_model': {'expected_params': ['df', 'feature_cols', 'alpha']}, 'generate_submission': {'expected_params': ['df_test_raw', 'feature_cols', 'scaler', 'model']}, 'save_and_reload_model': {'expected_params': ['model', 'filepath']}, 'select_features_by_correlation': {'expected_params': ['df', 'threshold']}}
     _msgs = []
     _missing = 0
     _stubs = 0

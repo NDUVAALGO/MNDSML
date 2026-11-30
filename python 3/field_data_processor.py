@@ -62,7 +62,7 @@ class FieldDataProcessor:
         self.weather_map_data = config_params['weather_mapping_csv']
         # Configuration for calculating means could be added here if necessary
         self.engine = None  # Database engine
-        self.df = None
+        self.df = pd.DataFrame()
         self.initialize_logging(logging_level)
         
     # This method enables logging in the class.
@@ -148,8 +148,11 @@ class FieldDataProcessor:
 
         self.df[abs_column] = self.df[abs_column].abs()
 
-        self.df[column_name] = self.df[column_name].apply(lambda crop: self.values_to_rename.get(crop, crop))
-        self.df[column_name] = self.df[column_name].apply(lambda x: x.strip())
+        self.df[column_name] = self.df[column_name].apply(
+    lambda x: x.strip() if isinstance(x, str) else x
+)
+        # Using pandas .str accessor (safest and idiomatic)
+        self.df[column_name] = self.df[column_name].str.strip()
     
     def weather_station_mapping(self):
         """
